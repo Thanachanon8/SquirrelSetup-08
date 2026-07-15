@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบเช็คชื่อสภา - ฝ่ายกิจกรรม</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Sarabun & Inter) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Vue.js 3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+  <style>
+    body {
+      font-family: 'Sarabun', 'Inter', sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <div id="app" class="flex-grow flex flex-col" v-cloak>
+    
+    <!-- Navigation Bar -->
+    <nav class="bg-white border-b border-blue-100 shadow-sm sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16">
+          <div class="flex items-center space-x-3">
+            <div class="bg-gradient-to-tr from-blue-600 to-sky-400 p-2.5 rounded-xl shadow-md shadow-blue-200">
+              <i class="fa-solid fa-clipboard-user text-white text-xl"></i>
+            </div>
+            <div>
+              <h1 class="text-lg font-bold text-slate-800 leading-tight">ระบบเช็คชื่อสภา</h1>
+              <p class="text-xs text-blue-600 font-medium tracking-wider uppercase">ฝ่ายกิจกรรม</p>
+            </div>
+          </div>
+          
+          <div class="flex items-center space-x-3">
+            <!-- Role Badge -->
+            <span v-if="role === 'admin'" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-sm">
+              <i class="fa-solid fa-user-shield mr-1.5"></i> หัวหน้าฝ่าย
+            </span>
+            <span v-else class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+              <i class="fa-solid fa-eye mr-1.5"></i> สมาชิก (อ่านอย่างเดียว)
+            </span>
+
+            <!-- Auth Buttons -->
+            <button v-if="role === 'member'" @click="changeView('login')" class="inline-flex items-center px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition duration-200">
+              <i class="fa-solid fa-right-to-bracket mr-2"></i> เข้าสู่ระบบหัวหน้า
+            </button>
+            <button v-else @click="logout" class="inline-flex items-center px-4 py-2 text-sm font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition duration-200">
+              <i class="fa-solid fa-right-from-bracket mr-2"></i> ออกจากระบบ
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Content Wrapper -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      
+      <!-- Firestore Status Notice -->
+      <div v-if="loading" class="flex flex-col items-center justify-center py-20 space-y-4">
+        <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
+        <p class="text-slate-500 text-sm">กำลังเชื่อมต่อฐานข้อมูล...</p>
+      </div>
+
+      <div v-else>
+        <!-- 1. LOGIN PAGE VIEW -->
+        <div v-if="currentView === 'login'" class="max-w-md mx-auto my-12">
+          <div class="bg-white rounded-3xl shadow-xl shadow-blue-50 border border-slate-100 overflow-hidden">
+            <div class="bg-gradient-to-r from-blue-600 to-sky-500 px-6 py-8 text-center text-white">
+              <div class="inline-flex bg-white/20 p-4 rounded-2xl mb-4">
+                <i class="fa-solid fa-lock text-3xl"></i>
+              </div>
+              <h2 class="text-xl font-bold">ยืนยันตัวตนหัวหน้าฝ่าย</h2>
+              <p class="text-blue-100 text-xs mt-1">กรุณากรอกรหัสผ่านเพื่อเข้าใช้งานระบบจัดการเช็คชื่อ</p>
+            </div>
+            
+            <form @submit.prevent="handleLogin" class="p-6 sm:p-8 space-y-6">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">รหัสผ่านของหัวหน้าฝ่าย</label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <i class="fa-solid fa-key"></i>
+                  </span>
+                  <input type="password" v-model="loginPassword" required placeholder="ป้อนรหัสผ่าน (ค่าเริ่มต้น: activity123)"
+                         class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-slate-800 transition">
+                </div>
+              </div>
+
+              <div class="flex space-x-3 pt-2">
+                <button type="button" @click="changeView('dashboard')" class="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-xl text-sm transition">
+                  ยกเลิก
+                </button>
+                <button type="submit" class="flex-1 px-4 py-3 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-700 hover:to-sky-600 text-white font-medium rounded-xl text-sm transition shadow-lg shadow-blue-200">
+                  เข้าสู่ระบบ
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- 2. DASHBOARD VIEW -->
+        <div v-if="currentView === 'dashboard'" class="space-y-6">
+          <!-- Banner Hero Header -->
+          <div class="bg-gradient-to-r from-blue-600 via-sky-500 to-blue-500 rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden shadow-xl shadow-blue-100">
+            <div class="absolute -right-10 -bottom-10 text-white opacity-10 pointer-events-none">
+              <i class="fa-solid fa-users text-9xl"></i>
+            </div>
+            <div class="relative z-10 space-y-4">
+              <span class="bg-white/20 text-xs font-bold tracking-widest uppercase px-3 py-1 rounded-full">ระบบจัดเก็บบนคลาวด์</span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold">ระบบเช็คชื่อคณะทำงานฝ่ายกิจกรรม</h2>
+              <p class="text-blue-100 text-sm max-w-2xl leading-relaxed">
+                อำนวยความสะดวกในการเช็คชื่อสภาโดยเชื่อมโยงผ่าน Google Sheet บันทึกสถิติการเข้าประชุม และกิจกรรมต่าง ๆ อย่างเป็นระบบ
+              </p>
+              
+              <div class="flex flex-wrap gap-3 pt-2">
+                <button v-if="role === 'admin'" @click="changeView('create-session')" class="bg-white text-blue-600 hover:bg-blue-50 px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition flex items-center">
+                  <i class="fa-solid fa-plus mr-2"></i> สร้างรายการเช็คชื่อใหม่
+                </button>
+                <button @click="changeView('google-setup')" class="bg-blue-700/30 text-white hover:bg-blue-700/50 border border-white/20 px-5 py-2.5 rounded-xl font-bold text-sm transition flex items-center">
+                  <i class="fa-brands fa-google mr-2"></i> คู่มือเชื่อม Google Sheet
+                </button>
+                <button v-if="role === 'admin'" @click="openPasswordConfigModal" class="bg-blue-700/30 text-white hover:bg-blue-700/50 border border-white/20 px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center">
+                  <i class="fa-solid fa-cog mr-2"></i> ตั้งค่ารหัสผ่านหัวหน้า
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Widgets/Stats Overview Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+              <div class="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                <i class="fa-solid fa-users-viewfinder text-2xl"></i>
+              </div>
+              <div>
+                <p class="text-xs text-slate-400 font-medium">คณะทำงานทั้งหมด</p>
+                <h4 class="text-xl font-extrabold text-slate-800">{{ defaultMembers.length }} คน</h4>
+              </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+              <div class="p-3 bg-sky-50 text-sky-600 rounded-xl">
+                <i class="fa-solid fa-calendar-check text-2xl"></i>
+              </div>
+              <div>
+                <p class="text-xs text-slate-400 font-medium">รายการเช็คชื่อทั้งหมด</p>
+                <h4 class="text-xl font-extrabold text-slate-800">{{ sessions.length }} รายการ</h4>
+              </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+              <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                <i class="fa-solid fa-chart-line text-2xl"></i>
+              </div>
+              <div>
+                <p class="text-xs text-slate-400 font-medium">สัดส่วนการมาประชุมเฉลี่ย</p>
+                <h4 class="text-xl font-extrabold text-slate-800">{{ averageAttendance }}%</h4>
+              </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+              <div class="p-3 bg-purple-50 text-purple-600 rounded-xl">
+                <i class="fa-solid fa-link text-2xl"></i>
+              </div>
+              <div class="overflow-hidden">
+                <p class="text-xs text-slate-400 font-medium">สถานะ Google Sheet</p>
+                <h4 class="text-sm font-extrabold truncate" :class="googleSheetUrl ? 'text-emerald-600' : 'text-amber-500'">
+                  {{ googleSheetUrl ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ' }}
+                </h4>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sessions History -->
+          <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+            <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h3 class="font-extrabold text-lg text-slate-800">ประวัติการเช็คชื่อ</h3>
+                <p class="text-xs text-slate-400">รายการเช็คชื่อล่าสุดของฝ่ายกิจกรรมสภา</p>
+              </div>
+              <div class="relative w-full sm:w-64">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                </span>
+                <input type="text" v-model="sessionSearchQuery" placeholder="ค้นหาตามชื่อกิจกรรม..."
+                       class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
+              </div>
+            </div>
+
+            <!-- Empty State -->
+            <div v-if="filteredSessions.length === 0" class="p-16 text-center">
+              <div class="bg-blue-50 inline-flex p-5 rounded-full text-blue-400 mb-4">
+                <i class="fa-regular fa-folder-open text-4xl"></i>
+              </div>
+              <h4 class="font-bold text-slate-700">ไม่มีข้อมูลบันทึกการเข้า</h4>
+              <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">ยังไม่มีประวัติการเช็คชื่อในระบบขณะนี้ หรือไม่ตรงกับคำค้นหาของคุณ</p>
+              <button v-if="role === 'admin'" @click="changeView('create-session')" class="mt-4 inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition">
+                <i class="fa-solid fa-plus mr-1.5"></i> เริ่มเช็คชื่อรายการแรก
+              </button>
+            </div>
+
+            <!-- Table of Sessions -->
+            <div v-else class="overflow-x-auto custom-scrollbar">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-100">
+                    <th class="py-4 px-6">วันที่</th>
+                    <th class="py-4 px-6">รายการกิจกรรม / การประชุม</th>
+                    <th class="py-4 px-6 text-center">ยอดมาประชุม</th>
+                    <th class="py-4 px-6">สถานะการเก็บข้อมูล</th>
+                    <th class="py-4 px-6 text-right">การจัดการ</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  <tr v-for="session in filteredSessions" :key="session.id" class="hover:bg-slate-50 transition">
+                    <td class="py-4 px-6 font-medium text-slate-600 whitespace-nowrap">
+                      <div class="flex items-center space-x-2">
+                        <i class="fa-regular fa-calendar-days text-blue-500"></i>
+                        <span>{{ formatDate(session.date) }}</span>
+                      </div>
+                    </td>
+                    <td class="py-4 px-6 font-bold text-slate-800">
+                      {{ session.eventName }}
+                    </td>
+                    <td class="py-4 px-6 text-center">
+                      <div class="inline-flex items-center justify-center space-x-1.5">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <span class="font-bold text-slate-700">{{ getAttendanceCount(session, 'มา') }}</span>
+                        <span class="text-slate-300">/</span>
+                        <span class="text-slate-400 text-xs">{{ session.records.length }}</span>
+                      </div>
+                    </td>
+                    <td class="py-4 px-6">
+                      <div class="flex space-x-1.5">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">
+                          <i class="fa-solid fa-circle-check mr-1 text-[10px]"></i> Cloud บันทึกแล้ว
+                        </span>
+                        <span v-if="session.syncedToGoogle" class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
+                          <i class="fa-brands fa-google mr-1 text-[10px]"></i> ซิงค์ชีทแล้ว
+                        </span>
+                      </div>
+                    </td>
+                    <td class="py-4 px-6 text-right whitespace-nowrap">
+                      <div class="flex items-center justify-end space-x-2">
+                        <button @click="viewSessionDetails(session)" class="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition" title="รายละเอียด">
+                          <i class="fa-solid fa-eye text-sm"></i> ดูผลลัพธ์
+                        </button>
+                        
+                        <!-- Admin Actions -->
+                        <template v-if="role === 'admin'">
+                          <button @click="syncToGoogleSheet(session)" class="p-2 bg-sky-50 hover:bg-sky-100 text-sky-600 rounded-lg transition" title="ส่งไป Google Sheets">
+                            <i class="fa-solid fa-share-from-square text-sm"></i>
+                          </button>
+                          <button @click="deleteSessionConfirm(session)" class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition" title="ลบ">
+                            <i class="fa-solid fa-trash text-sm"></i>
+                          </button>
+                        </template>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. CREATE SESSION VIEW (ADMIN ONLY) -->
+        <div v-if="currentView === 'create-session'" class="space-y-6">
+          <div class="flex items-center justify-between">
+            <button @click="changeView('dashboard')" class="inline-flex items-center text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
+              <i class="fa-solid fa-arrow-left mr-2"></i> ย้อนกลับไปหน้าหลัก
+            </button>
+            <h2 class="text-xl font-extrabold text-slate-800">สร้างรายการเช็คชื่อกิจกรรมใหม่</h2>
+          </div>
+
+          <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-6">
+            <!-- Form Parameters -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">ชื่อกิจกรรม / ชื่อการประชุม</label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <i class="fa-solid fa-heading"></i>
+                  </span>
+                  <input type="text" v-model="newSession.eventName" required placeholder="เช่น ประชุมฝ่ายประจำสัปดาห์, จัดเตรียมสถานที่กีฬาสี"
+                         class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-800 transition">
+                </div>
+              </div>
+              
+              <div>
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">วันที่ดำเนินกิจกรรม</label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <i class="fa-regular fa-calendar"></i>
+                  </span>
+                  <input type="date" v-model="newSession.date" required
+                         class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-800 transition">
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Action Preset Buttons -->
+            <div class="border-t border-b border-slate-100 py-3 flex flex-wrap gap-2 items-center justify-between text-xs text-slate-500">
+              <span class="font-medium"><i class="fa-solid fa-magic mr-1"></i> จัดการด่วน:</span>
+              <div class="flex space-x-2">
+                <button type="button" @click="setAllStatus('มา')" class="px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition font-bold">
+                  <i class="fa-solid fa-circle-check mr-1"></i> เช็คมาทุกคน
+                </button>
+                <button type="button" @click="setAllStatus('สาย')" class="px-3 py-1.5 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-100 transition font-bold">
+                  <i class="fa-solid fa-clock mr-1"></i> เช็คสายทุกคน
+                </button>
+                <button type="button" @click="setAllStatus('ขาด')" class="px-3 py-1.5 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition font-bold">
+                  <i class="fa-solid fa-circle-xmark mr-1"></i> เช็คขาดทุกคน
+                </button>
+              </div>
+            </div>
+
+            <!-- Members Check-in Roster -->
+            <div class="border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+              <div class="bg-slate-50 p-4 border-b border-slate-100 grid grid-cols-12 gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                <div class="col-span-1 text-center">ลำดับ</div>
+                <div class="col-span-4">ชื่อ-สกุล</div>
+                <div class="col-span-2">ตำแหน่ง</div>
+                <div class="col-span-5 text-right sm:text-center">สถานะการเช็คชื่อ</div>
+              </div>
+
+              <div class="divide-y divide-slate-100">
+                <div v-for="(record, index) in newSession.records" :key="record.id" class="p-4 grid grid-cols-12 gap-2 items-center hover:bg-slate-50/50 transition">
+                  <!-- ID -->
+                  <div class="col-span-1 text-center font-bold text-slate-400 text-xs">
+                    {{ index + 1 }}
+                  </div>
+                  
+                  <!-- Name -->
+                  <div class="col-span-4">
+                    <span class="font-bold text-slate-800 text-sm block sm:inline">{{ record.name }}</span>
+                  </div>
+
+                  <!-- Role badge -->
+                  <div class="col-span-2">
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                          :class="getRoleStyleClass(record.role)">
+                      {{ record.role }}
+                    </span>
+                  </div>
+
+                  <!-- Attendance Status Radios -->
+                  <div class="col-span-5 flex justify-end sm:justify-center">
+                    <div class="inline-flex p-1 bg-slate-100 rounded-xl space-x-1">
+                      <!-- Present -->
+                      <label :class="record.status === 'มา' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white/50'"
+                             class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition duration-150 flex items-center space-x-1">
+                        <input type="radio" :name="'member-status-' + record.id" value="มา" v-model="record.status" class="hidden">
+                        <span>มา</span>
+                      </label>
+                      
+                      <!-- Late -->
+                      <label :class="record.status === 'สาย' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white/50'"
+                             class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition duration-150 flex items-center space-x-1">
+                        <input type="radio" :name="'member-status-' + record.id" value="สาย" v-model="record.status" class="hidden">
+                        <span>สาย</span>
+                      </label>
+
+                      <!-- Leave -->
+                      <label :class="record.status === 'ลา' ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white/50'"
+                             class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition duration-150 flex items-center space-x-1">
+                        <input type="radio" :name="'member-status-' + record.id" value="ลา" v-model="record.status" class="hidden">
+                        <span>ลา</span>
+                      </label>
+
+                      <!-- Absent -->
+                      <label :class="record.status === 'ขาด' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white/50'"
+                             class="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition duration-150 flex items-center space-x-1">
+                        <input type="radio" :name="'member-status-' + record.id" value="ขาด" v-model="record.status" class="hidden">
+                        <span>ขาด</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Submit Panel -->
+            <div class="flex items-center justify-between pt-4 border-t border-slate-100">
+              <span class="text-xs text-slate-400">กรุณาตรวจสอบความถูกต้องก่อนกดบันทึกรายการ</span>
+              <div class="flex space-x-3">
+                <button type="button" @click="changeView('dashboard')" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-sm transition">
+                  ยกเลิก
+                </button>
+                <button type="button" @click="saveAttendanceSession" class="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-700 hover:to-sky-600 text-white font-bold rounded-xl text-sm transition shadow-lg shadow-blue-200">
+                  <i class="fa-solid fa-floppy-disk mr-1.5"></i> บันทึกข้อมูล
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. VIEW SESSION DETAILS VIEW (READ-ONLY FOR EVERYONE) -->
+        <div v-if="currentView === 'session-details'" class="space-y-6">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <button @click="changeView('dashboard')" class="inline-flex items-center text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
+              <i class="fa-solid fa-arrow-left mr-2"></i> ย้อนกลับไปหน้าหลัก
+            </button>
+            <div class="flex items-center space-x-2">
+              <button v-if="role === 'admin'" @click="syncToGoogleSheet(activeSession)" class="inline-flex items-center px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 text-xs font-bold rounded-xl transition">
+                <i class="fa-brands fa-google mr-1.5"></i> ส่งข้อมูลไป Google Sheets
+              </button>
+              <button @click="exportToCSV(activeSession)" class="inline-flex items-center px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-xl transition">
+                <i class="fa-solid fa-file-csv mr-1.5"></i> โหลดรายงาน CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- Summary Header Panel -->
+          <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
+            <div class="flex flex-col md:flex-row justify-between md:items-center border-b border-slate-100 pb-6 mb-6 gap-4">
+              <div>
+                <span class="text-xs text-blue-600 font-bold tracking-wider uppercase bg-blue-50 px-2.5 py-1 rounded-full"><i class="fa-regular fa-calendar-check mr-1"></i> ข้อมูลรายงาน</span>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 mt-2">{{ activeSession.eventName }}</h2>
+                <p class="text-xs text-slate-400 mt-1">วันที่จัดกิจกรรม: <span class="font-semibold text-slate-600">{{ formatDate(activeSession.date) }}</span></p>
+              </div>
+              
+              <!-- Quick Ratios Stats Inside Detail -->
+              <div class="grid grid-cols-4 gap-2">
+                <div class="bg-emerald-50 border border-emerald-100 text-emerald-700 text-center px-3 py-2 rounded-xl">
+                  <div class="text-sm font-black">{{ getAttendanceCount(activeSession, 'มา') }}</div>
+                  <div class="text-[10px] font-medium uppercase">มา</div>
+                </div>
+                <div class="bg-amber-50 border border-amber-100 text-amber-700 text-center px-3 py-2 rounded-xl">
+                  <div class="text-sm font-black">{{ getAttendanceCount(activeSession, 'สาย') }}</div>
+                  <div class="text-[10px] font-medium uppercase">สาย</div>
+                </div>
+                <div class="bg-indigo-50 border border-indigo-100 text-indigo-700 text-center px-3 py-2 rounded-xl">
+                  <div class="text-sm font-black">{{ getAttendanceCount(activeSession, 'ลา') }}</div>
+                  <div class="text-[10px] font-medium uppercase">ลา</div>
+                </div>
+                <div class="bg-rose-50 border border-rose-100 text-rose-700 text-center px-3 py-2 rounded-xl">
+                  <div class="text-sm font-black">{{ getAttendanceCount(activeSession, 'ขาด') }}</div>
+                  <div class="text-[10px] font-medium uppercase">ขาด</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Attendance Ratio Progress Bar -->
+            <div class="space-y-2 mb-6">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-bold text-slate-500">อัตราการมาเข้าร่วมกิจกรรม</span>
+                <span class="font-extrabold text-emerald-600">{{ calculatePercentage(getAttendanceCount(activeSession, 'มา') + getAttendanceCount(activeSession, 'สาย'), activeSession.records.length) }}%</span>
+              </div>
+              <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden flex">
+                <div :style="'width: ' + calculatePercentage(getAttendanceCount(activeSession, 'มา'), activeSession.records.length) + '%'" class="bg-emerald-500 h-full"></div>
+                <div :style="'width: ' + calculatePercentage(getAttendanceCount(activeSession, 'สาย'), activeSession.records.length) + '%'" class="bg-amber-500 h-full"></div>
+                <div :style="'width: ' + calculatePercentage(getAttendanceCount(activeSession, 'ลา'), activeSession.records.length) + '%'" class="bg-indigo-500 h-full"></div>
+                <div :style="'width: ' + calculatePercentage(getAttendanceCount(activeSession, 'ขาด'), activeSession.records.length) + '%'" class="bg-rose-500 h-full"></div>
+              </div>
+            </div>
+
+            <!-- Member List Details Table -->
+            <div class="border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+              <div class="bg-slate-50 p-4 border-b border-slate-100 grid grid-cols-12 gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                <div class="col-span-1 text-center">ลำดับ</div>
+                <div class="col-span-5">ชื่อ-สกุล</div>
+                <div class="col-span-3">ตำแหน่ง</div>
+                <div class="col-span-3 text-center">สถานะการเช็คชื่อ</div>
+              </div>
+
+              <div class="divide-y divide-slate-100">
+                <div v-for="(record, index) in activeSession.records" :key="record.id" class="p-4 grid grid-cols-12 gap-2 items-center hover:bg-slate-50/50 transition">
+                  <div class="col-span-1 text-center font-bold text-slate-400 text-xs">
+                    {{ index + 1 }}
+                  </div>
+                  <div class="col-span-5">
+                    <span class="font-bold text-slate-800 text-sm">{{ record.name }}</span>
+                  </div>
+                  <div class="col-span-3">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold"
+                          :class="getRoleStyleClass(record.role)">
+                      {{ record.role }}
+                    </span>
+                  </div>
+                  <div class="col-span-3 text-center">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold"
+                          :class="getStatusBadgeClass(record.status)">
+                      <i class="fa-solid mr-1.5 text-[10px]" :class="getStatusIconClass(record.status)"></i>
+                      {{ record.status }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. GOOGLE SHEET SETUP GUIDE VIEW -->
+        <div v-if="currentView === 'google-setup'" class="space-y-6">
+          <div class="flex items-center justify-between">
+            <button @click="changeView('dashboard')" class="inline-flex items-center text-sm font-semibold text-slate-500 hover:text-slate-800 transition">
+              <i class="fa-solid fa-arrow-left mr-2"></i> ย้อนกลับไปหน้าหลัก
+            </button>
+            <h2 class="text-xl font-extrabold text-slate-800">คู่มือเชื่อมโยงกับ Google Sheets</h2>
+          </div>
+
+          <!-- Configuration URL Input -->
+          <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 space-y-6">
+            <div>
+              <h3 class="font-extrabold text-lg text-slate-800 mb-2">ลิงก์ Google Apps Script Web App</h3>
+              <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                หลังจากนำสคริปต์ด้านล่างไปใส่และทำการ Deploy เป็น Web App บน Google Sheet ของคุณแล้ว ให้นำ URL ที่ได้มาใส่ในช่องด้านล่างเพื่อเชื่อมระบบ
+              </p>
+              
+              <div class="flex flex-col sm:flex-row gap-3">
+                <input type="text" v-model="tempGoogleUrl" placeholder="https://script.google.com/macros/s/.../exec"
+                       :disabled="role !== 'admin'"
+                       class="flex-grow px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition disabled:opacity-65 disabled:cursor-not-allowed">
+                <button v-if="role === 'admin'" @click="saveGoogleSheetConfig" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition whitespace-nowrap">
+                  <i class="fa-solid fa-link mr-1"></i> อัปเดตลิงก์ระบบ
+                </button>
+              </div>
+              <p v-if="role !== 'admin'" class="text-rose-500 text-[11px] mt-2 font-medium">
+                * ต้องล็อกอินเข้าสู่ระบบฐานะหัวหน้าฝ่ายจึงจะสามารถเพิ่มหรือเปลี่ยนลิงก์ Google Sheet ได้
+              </p>
+            </div>
+
+            <!-- Apps Script Code Template block with Copy -->
+            <div class="border-t border-slate-100 pt-6 space-y-4">
+              <div class="flex justify-between items-center">
+                <h4 class="font-bold text-slate-800 text-sm">โค้ด Google Apps Script (นำไปคัดลอกลง Sheet ของคุณ)</h4>
+                <button @click="copyCodeToClipboard" class="text-xs text-blue-600 font-bold hover:text-blue-800 transition flex items-center bg-blue-50 px-3 py-1.5 rounded-lg">
+                  <i class="fa-regular fa-copy mr-1.5"></i> คัดลอกโค้ดสคริปต์
+                </button>
+              </div>
+
+              <!-- Setup Instructions Card -->
+              <div class="bg-slate-900 rounded-2xl p-4 overflow-x-auto text-xs text-emerald-400 font-mono leading-relaxed custom-scrollbar max-h-60">
+                <pre>{{ gasTemplateCode }}</pre>
+              </div>
+
+              <div class="bg-blue-50 rounded-2xl p-4 border border-blue-100 text-xs text-blue-700 space-y-3">
+                <h5 class="font-bold text-sm"><i class="fa-solid fa-circle-info mr-1.5"></i> วิธีการติดตั้งและใช้งาน (แบบง่าย):</h5>
+                <ol class="list-decimal list-inside space-y-2 pl-1 leading-relaxed">
+                  <li>เปิด <strong>Google Sheets</strong> แผ่นงานของคุณ (สร้างตารางตามที่คุณต้องการ)</li>
+                  <li>คลิกเมนู <strong>ส่วนขยาย (Extensions)</strong> &gt; <strong>Apps Script</strong></li>
+                  <li>วางโค้ดที่คัดลอกจากด้านบนทับโค้ดในโปรเจ็กต์ทั้งหมด</li>
+                  <li>กดปุ่มบันทึก (ไอคอนรูปแผ่นดิสก์)</li>
+                  <li>คลิกปุ่ม <strong>การทำให้ใช้งานได้ (Deploy)</strong> &gt; <strong>การทำให้ใช้งานได้ใหม่ (New deployment)</strong></li>
+                  <li>เลือกประเภทเป็น <strong>เว็บแอป (Web app)</strong></li>
+                  <li>กำหนดสิทธิ์ผู้เข้าใช้งาน: ตั้งค่าเป็น <strong>ทุกคน (Anyone)</strong> และกด Deploy</li>
+                  <li>อนุญาตสิทธิ์การเข้าถึงบัญชี Google ให้เรียบร้อย แล้วคัดลอก <strong>URL เว็บแอป</strong> มาวางในระบบเช็คชื่อนี้</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-100 py-6 mt-12">
+      <div class="max-w-7xl mx-auto px-4 text-center space-y-2">
+        <p class="text-xs text-slate-400 font-medium">© 2026 ระบบเช็คชื่อสภา (ฝ่ายกิจกรรม). พัฒนาขึ้นเพื่อความคล่องตัวสูงสุด</p>
+        <p class="text-[10px] text-slate-300">ความปลอดภัยและความเป็นส่วนตัวของฐานข้อมูลถูกคัดแยกตามระบบสิทธิ์</p>
+      </div>
+    </footer>
+
+    <!-- MODAL - PASSWORD UPDATE (ADMIN ONLY) -->
+    <div v-if="passwordConfigModalOpen" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-100 transform transition-transform">
+        <div class="flex items-center space-x-3 mb-4">
+          <div class="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+            <i class="fa-solid fa-key-skeleton text-lg"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800">เปลี่ยนรหัสผ่านหัวหน้าฝ่าย</h3>
+        </div>
+        
+        <div class="space-y-4 mb-6">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1">รหัสผ่านใหม่</label>
+            <input type="password" v-model="newPasswordInput" placeholder="กรอกรหัสผ่านใหม่ที่ต้องการ"
+                   class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">* รหัสผ่านนี้จะใช้ร่วมกันสำหรับคณะทำงานที่ต้องการแก้ไขข้อมูลฝ่ายกิจกรรม</p>
+        </div>
+
+        <div class="flex space-x-3 justify-end">
+          <button @click="passwordConfigModalOpen = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition">
+            ยกเลิก
+          </button>
+          <button @click="updateAdminPassword" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition shadow-md shadow-blue-100">
+            บันทึกรหัสผ่านใหม่
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL - APP NOTIFICATIONS / MESSAGES (NO ALERTS) -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" v-if="alertModal.show">
+      <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-100 transition-all transform scale-100">
+        <div class="flex items-center space-x-3 mb-4">
+          <div :class="alertModal.success ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'" class="p-2.5 rounded-xl">
+            <i class="fa-solid" :class="alertModal.success ? 'fa-circle-check text-xl' : 'fa-triangle-exclamation text-xl'"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800">{{ alertModal.title }}</h3>
+        </div>
+        <p class="text-slate-500 text-xs leading-relaxed mb-6">{{ alertModal.message }}</p>
+        <div class="flex justify-end space-x-2">
+          <!-- Optional Action Cancel Button -->
+          <button v-if="alertModal.confirmCallback" @click="closeAlertModal(false)" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold rounded-lg text-xs transition">
+            ยกเลิก
+          </button>
+          <button @click="closeAlertModal(true)" :class="alertModal.success ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-100' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-100'"
+                  class="px-4 py-2 text-white font-bold rounded-lg text-xs transition shadow-md">
+            {{ alertModal.confirmCallback ? 'ยืนยันดำเนินการ' : 'ตกลง' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Firebase module loading (strict alignment to constraints) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Fallback Mock for credentials
+    const fallbackConfig = {
+      apiKey: "mock-api-key",
+      authDomain: "mock-auth-domain",
+      projectId: "mock-project-id",
+      storageBucket: "mock-storage-bucket",
+      messagingSenderId: "mock-sender-id",
+      appId: "mock-app-id"
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-attendance-app';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : fallbackConfig;
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    // Initialize Firebase
+    let app, db, auth;
+    try {
+      app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
+    } catch(err) {
+      console.warn("Could not load real Firebase SDK parameters, using simulation mock.", err);
+    }
+
+    const { createApp, ref, computed, onMounted } = Vue;
+
+    createApp({
+      setup() {
+        // App Core State
+        const loading = ref(true);
+        const role = ref('member'); // 'member' or 'admin'
+        const currentView = ref('dashboard'); // 'dashboard', 'login', 'create-session', 'session-details', 'google-setup'
+        const loginPassword = ref('');
+        const sessionSearchQuery = ref('');
+        const passwordConfigModalOpen = ref(false);
+        const newPasswordInput = ref('');
+
+        // Admin Security Config
+        const adminPassword = ref('activity123'); // Default password
+        const googleSheetUrl = ref('');
+        const tempGoogleUrl = ref('');
+
+        // Modal Alerts State
+        const alertModal = ref({
+          show: false,
+          title: '',
+          message: '',
+          success: true,
+          confirmCallback: null
+        });
+
+        // Current Session in detail state
+        const activeSession = ref(null);
+
+        // Pre-populated members list from original source document
+        const defaultMembers = [
+          { id: 1, name: "นางสาวอนัญญา คูณมา", role: "หัวหน้้าฝ่าย" },
+          { id: 2, name: ".นางสาวติณณา ไชยนา", role: "รองหัวหน้าฝ่าย" },
+          { id: 3, name: ".นางสาวพัชรียา วริพันธ์", role: "รองหัวหน้าฝ่าย" },
+          { id: 4, name: "นายจุลจักร โคกโพธิ์", role: "เลขาฝ่าย" },
+          { id: 5, name: "นายกลวัชร สุวะรักษ์", role: "สมาชิก" },
+          { id: 6, name: "นายเจตนิรันดร์ เกษกุล", role: "สมาชิก" },
+          { id: 7, name: "นางสาวกัญญพัชร ดวงแข", role: "สมาชิก" },
+          { id: 8, name: "นางสาวธีรดา ณุวงษ์ศรี", role: "สมาชิก" },
+          { id: 9, name: "นางสาวสุภาวดี ช่างคำ", role: "สมาชิก" },
+          { id: 10, name: "นายสิรวิชญ์ ทับทิมจันทร์", role: "สมาชิก" },
+          { id: 11, name: "นางสาวปาลิตา คุณาสิทธิ์", role: "สมาชิก" },
+          { id: 12, name: "นางสาวเขมจิรา แสงบุญเรือง", role: "สมาชิก" },
+          { id: 13, name: "นายวโรทัย เจริญชัยสงค์", role: "สมาชิก" },
+          { id: 14, name: "นายอัศวิน สมบูรณ์", role: "สมาชิก" },
+          { id: 15, name: "นายณฐประภาส สว่างเนตร", role: "สมาชิก" },
+          { id: 16, name: "นางสาวพัชรพร โสมอินทร์", role: "สมาชิก" },
+          { id: 17, name: "นางสาวอริศรา สันตะวงศ์", role: "สมาชิก" },
+          { id: 18, name: "นางสาวสุภัสสรา กีรตินันท์วัฒนา", role: "สมาชิก" }
+        ];
+
+        // All Sessions
+        const sessions = ref([]);
+
+        // New Session Form State
+        const newSession = ref({
+          eventName: '',
+          date: new Date().toISOString().split('T')[0],
+          records: defaultMembers.map(m => ({ ...m, status: 'มา' }))
+        });
+
+        // Google Apps Script Template string for reference copy paste
+        const gasTemplateCode = `function doPost(e) {
+  try {
+    var requestData = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getActiveSheet();
+    
+    // หากเป็นชีตเปล่า ให้เขียนหัวตาราง
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(["วันที่", "ชื่อกิจกรรม", "ชื่อ-นามสกุล", "ตำแหน่ง", "สถานะ"]);
+    }
+    
+    // บันทึกรายงานการเช็คชื่อทีละแถว
+    requestData.records.forEach(function(record) {
+      sheet.appendRow([
+        requestData.date,
+        requestData.eventName,
+        record.name,
+        record.role,
+        record.status
+      ]);
+    });
+    
+    return ContentService.createTextOutput(JSON.stringify({ 
+      status: "success", 
+      message: "ซิงค์กับ Google Sheet สำเร็จแล้ว" 
+    })).setMimeType(ContentService.MimeType.JSON);
+    
+  } catch(err) {
+    return ContentService.createTextOutput(JSON.stringify({ 
+      status: "error", 
+      message: err.toString() 
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+        // Format date string to Thai representation
+        const formatDate = (dateStr) => {
+          if (!dateStr) return '';
+          const options = { year: 'numeric', month: 'short', day: 'numeric' };
+          const date = new Date(dateStr);
+          return date.toLocaleDateString('th-TH', options);
+        };
+
+        const changeView = (viewName) => {
+          currentView.value = viewName;
+          if (viewName === 'google-setup') {
+            tempGoogleUrl.value = googleSheetUrl.value;
+          }
+        };
+
+        const getRoleStyleClass = (roleStr) => {
+          if (roleStr.includes('หัวหน้า') && !roleStr.includes('รอง')) {
+            return 'bg-blue-100 text-blue-700';
+          } else if (roleStr.includes('รอง')) {
+            return 'bg-sky-100 text-sky-700';
+          } else if (roleStr.includes('เลขา')) {
+            return 'bg-purple-100 text-purple-700';
+          }
+          return 'bg-slate-100 text-slate-600';
+        };
+
+        const getStatusBadgeClass = (status) => {
+          switch (status) {
+            case 'มา': return 'bg-emerald-50 text-emerald-700 border border-emerald-100';
+            case 'สาย': return 'bg-amber-50 text-amber-700 border border-amber-100';
+            case 'ลา': return 'bg-indigo-50 text-indigo-700 border border-indigo-100';
+            case 'ขาด': return 'bg-rose-50 text-rose-700 border border-rose-100';
+            default: return 'bg-slate-50 text-slate-600';
+          }
+        };
+
+        const getStatusIconClass = (status) => {
+          switch (status) {
+            case 'มา': return 'fa-circle-check text-emerald-500';
+            case 'สาย': return 'fa-clock text-amber-500';
+            case 'ลา': return 'fa-envelope-open text-indigo-500';
+            case 'ขาด': return 'fa-circle-xmark text-rose-500';
+            default: return 'fa-question';
+          }
+        };
+
+        const getAttendanceCount = (session, statusType) => {
+          if (!session || !session.records) return 0;
+          return session.records.filter(r => r.status === statusType).length;
+        };
+
+        const calculatePercentage = (count, total) => {
+          if (!total) return 0;
+          return Math.round((count / total) * 100);
+        };
+
+        // UI Custom Modal Trigger helper
+        const triggerAlert = (title, message, isSuccess = true, callback = null) => {
+          alertModal.value = {
+            show: true,
+            title,
+            message,
+            success: isSuccess,
+            confirmCallback: callback
+          };
+        };
+
+        const closeAlertModal = (confirmAction) => {
+          const cb = alertModal.value.confirmCallback;
+          alertModal.value.show = false;
+          alertModal.value.confirmCallback = null;
+          if (cb) {
+            cb(confirmAction);
+          }
+        };
+
+        // Authenticate as Admin
+        const handleLogin = () => {
+          if (loginPassword.value === adminPassword.value) {
+            role.value = 'admin';
+            triggerAlert('เข้าสู่ระบบสำเร็จ', 'เข้าสู่ระบบในสิทธิ์หัวหน้าฝ่ายเสร็จเรียบร้อย คุณสามารถเช็คชื่อและเปลี่ยนรหัสผ่านได้แล้ว', true);
+            changeView('dashboard');
+            loginPassword.value = '';
+          } else {
+            triggerAlert('รหัสผ่านไม่ถูกต้อง', 'กรุณาลองป้อนรหัสผ่านอีกครั้ง หรือตรวจสอบกับหัวหน้าฝ่ายกิจกรรมของคุณ', false);
+          }
+        };
+
+        const logout = () => {
+          role.value = 'member';
+          triggerAlert('ออกจากระบบแล้ว', 'เปลี่ยนกลับมาใช้งานในสิทธิ์เข้าชมเพื่อความปลอดภัยแล้ว', true);
+          changeView('dashboard');
+        };
+
+        // Filter sessions by name query
+        const filteredSessions = computed(() => {
+          if (!sessionSearchQuery.value) return sessions.value;
+          return sessions.value.filter(s => 
+            s.eventName.toLowerCase().includes(sessionSearchQuery.value.toLowerCase())
+          );
+        });
+
+        // Compute average attendance rate over all sessions
+        const averageAttendance = computed(() => {
+          if (sessions.value.length === 0) return 0;
+          let totalPresentAndLate = 0;
+          let totalRecords = 0;
+          sessions.value.forEach(s => {
+            s.records.forEach(r => {
+              if (r.status === 'มา' || r.status === 'สาย') {
+                totalPresentAndLate++;
+              }
+              totalRecords++;
+            });
+          });
+          return totalRecords ? Math.round((totalPresentAndLate / totalRecords) * 100) : 0;
+        });
+
+        // Bulk apply attendance presets in creation view
+        const setAllStatus = (status) => {
+          newSession.value.records.forEach(r => {
+            r.status = status;
+          });
+        };
+
+        // Save New Session
+        const saveAttendanceSession = async () => {
+          if (!newSession.value.eventName.trim()) {
+            triggerAlert('ข้อมูลไม่ครบถ้วน', 'กรุณาระบุชื่อกิจกรรม/ชื่อการประชุมสำหรับการเช็คชื่อ', false);
+            return;
+          }
+
+          try {
+            const nextId = 'session_' + Date.now();
+            const sessionPayload = {
+              id: nextId,
+              eventName: newSession.value.eventName,
+              date: newSession.value.date,
+              records: JSON.parse(JSON.stringify(newSession.value.records)),
+              syncedToGoogle: false
+            };
+
+            // Write to Firestore database securely
+            if (db) {
+              const sessionDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sessions', nextId);
+              await setDoc(sessionDocRef, sessionPayload);
+            } else {
+              // Local Fallback simulation state
+              sessions.value.push(sessionPayload);
+            }
+
+            triggerAlert('บันทึกข้อมูลเรียบร้อย', 'ข้อมูลการเช็คชื่อฝ่ายกิจกรรมถูกจัดเก็บเข้าสู่ระบบฐานข้อมูลคลาวด์แล้ว', true);
+            
+            // Clear inputs and return
+            newSession.value.eventName = '';
+            newSession.value.records = defaultMembers.map(m => ({ ...m, status: 'มา' }));
+            changeView('dashboard');
+
+          } catch(err) {
+            triggerAlert('บันทึกผิดพลาด', 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ' + err.message, false);
+          }
+        };
+
+        // Open Detail Screen
+        const viewSessionDetails = (session) => {
+          activeSession.value = session;
+          changeView('session-details');
+        };
+
+        // Confirm Session Deletion
+        const deleteSessionConfirm = (session) => {
+          triggerAlert('ยืนยันลบข้อมูล?', `คุณกำลังจะลบข้อมูลเช็คชื่อกิจกรรม "${session.eventName}" ถาวร ระบบจะไม่สามารถกู้คืนได้`, false, async (confirmed) => {
+            if (confirmed) {
+              try {
+                if (db) {
+                  const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sessions', session.id);
+                  await deleteDoc(docRef);
+                } else {
+                  sessions.value = sessions.value.filter(s => s.id !== session.id);
+                }
+                triggerAlert('ลบข้อมูลแล้ว', 'ลบรายงานนี้ออกจากฐานข้อมูลสำเร็จ', true);
+                if (currentView.value === 'session-details') {
+                  changeView('dashboard');
+                }
+              } catch(err) {
+                triggerAlert('เกิดข้อผิดพลาด', 'ไม่สามารถทำรายการได้ในขณะนี้: ' + err.message, false);
+              }
+            }
+          });
+        };
+
+        // Update Config parameters (Google Sync settings & Password)
+        const saveGoogleSheetConfig = async () => {
+          try {
+            if (db) {
+              const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'settings');
+              await setDoc(configRef, {
+                adminPassword: adminPassword.value,
+                googleSheetUrl: tempGoogleUrl.value
+              });
+            }
+            googleSheetUrl.value = tempGoogleUrl.value;
+            triggerAlert('อัปเดตเรียบร้อย', 'เชื่อมต่อพิกัด Apps Script ของ Google Sheet เรียบร้อยแล้ว', true);
+          } catch(err) {
+            triggerAlert('ตั้งค่าไม่สำเร็จ', 'ไม่สามารถบันทึกการตั้งค่าได้: ' + err.message, false);
+          }
+        };
+
+        const openPasswordConfigModal = () => {
+          newPasswordInput.value = adminPassword.value;
+          passwordConfigModalOpen.value = true;
+        };
+
+        const updateAdminPassword = async () => {
+          if (!newPasswordInput.value.trim()) {
+            triggerAlert('ข้อผิดพลาด', 'รหัสผ่านใหม่ห้ามเป็นค่าว่างเปล่า', false);
+            return;
+          }
+          try {
+            if (db) {
+              const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'settings');
+              await setDoc(configRef, {
+                adminPassword: newPasswordInput.value,
+                googleSheetUrl: googleSheetUrl.value
+              });
+            }
+            adminPassword.value = newPasswordInput.value;
+            passwordConfigModalOpen.value = false;
+            triggerAlert('อัปเดตสำเร็จ', 'รหัสผ่านหัวหน้าฝ่ายได้ถูกแก้ไขเรียบร้อยแล้ว กรุณาจำรหัสผ่านนี้เพื่อใช้งานครั้งต่อไป', true);
+          } catch(err) {
+            triggerAlert('ข้อผิดพลาด', 'ไม่สามารถบันทึกรหัสผ่านใหม่ได้: ' + err.message, false);
+          }
+        };
+
+        // Google Webhook post sender
+        const syncToGoogleSheet = async (session) => {
+          if (!googleSheetUrl.value) {
+            triggerAlert('ไม่ได้เชื่อมต่อชีท', 'กรุณาตั้งค่าเชื่อมโยงลิงก์ Apps Script ในหน้ารายละเอียด "คู่มือเชื่อม Google Sheet" ก่อนซิงค์', false);
+            return;
+          }
+
+          try {
+            const response = await fetch(googleSheetUrl.value, {
+              method: 'POST',
+              mode: 'no-cors', // standard cross-origin prevention override for Simple Apps Scripts
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                date: session.date,
+                eventName: session.eventName,
+                records: session.records
+              })
+            });
+
+            // Set state to true
+            if (db) {
+              const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'sessions', session.id);
+              await updateDoc(sessionRef, { syncedToGoogle: true });
+            } else {
+              session.syncedToGoogle = true;
+            }
+
+            triggerAlert('ส่งข้อมูลเรียบร้อย', 'ส่งชุดคำสั่งเช็คชื่อเข้าคิวควิกของ Google Sheet แล้ว (ตรวจดูตารางข้อมูลของคุณได้ทันที)', true);
+          } catch(err) {
+            triggerAlert('ซิงค์ข้อมูลไม่สำเร็จ', 'ไม่สามารถเชื่อมต่อไปยังปลายทาง Google Apps Script ได้: ' + err.message, false);
+          }
+        };
+
+        // Manual Local CSV Downloader
+        const exportToCSV = (session) => {
+          let csvContent = "\ufeff"; // BOM for Thai language Excel rendering
+          csvContent += "วันที่,ชื่อกิจกรรม,ลำดับที่,ชื่อ-สกุล,ตำแหน่ง,สถานะ\n";
+          
+          session.records.forEach((record, idx) => {
+            csvContent += `${session.date},"${session.eventName}",${idx+1},"${record.name}","${record.role}","${record.status}"\n`;
+          });
+
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.setAttribute("href", url);
+          link.setAttribute("download", `รายงานเช็คชื่อ_${session.eventName}_${session.date}.csv`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        };
+
+        const copyCodeToClipboard = () => {
+          const textarea = document.createElement("textarea");
+          textarea.value = gasTemplateCode;
+          document.body.appendChild(textarea);
+          textarea.select();
+          try {
+            document.execCommand('copy');
+            triggerAlert('คัดลอกเรียบร้อย', 'คัดลอกรหัสต้นฉบับสคริปต์ไปยังบอร์ดจัดเก็บของคุณแล้ว สามารถนำไปวางได้ทันที', true);
+          } catch(e) {
+            triggerAlert('คัดลอกไม่สำเร็จ', 'บราว์เซอร์ของคุณยังไม่รองรับฟีเจอร์นี้ กรุณาครอบโค้ดแล้วคัดลอกด้วยตนเอง', false);
+          }
+          document.body.removeChild(textarea);
+        };
+
+        // Initialize Firestore subscriptions and anonymous login on load (Compliant with RULE 3 & RULE 1)
+        onMounted(async () => {
+          try {
+            if (auth) {
+              // Priority Login
+              if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+              } else {
+                await signInAnonymously(auth);
+              }
+
+              // Load Security Config Settings
+              const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'settings');
+              const configSnap = await getDoc(configRef);
+              if (configSnap.exists()) {
+                const conf = configSnap.data();
+                adminPassword.value = conf.adminPassword || 'activity123';
+                googleSheetUrl.value = conf.googleSheetUrl || '';
+              } else {
+                // Initialize default config settings securely
+                await setDoc(configRef, {
+                  adminPassword: 'activity123',
+                  googleSheetUrl: ''
+                });
+              }
+
+              // Listen to real-time sessions inside correct restricted path (RULE 1, RULE 2)
+              const sessionQuery = collection(db, 'artifacts', appId, 'public', 'data', 'sessions');
+              
+              onSnapshot(sessionQuery, (snapshot) => {
+                const loadedSessions = [];
+                snapshot.forEach((doc) => {
+                  loadedSessions.push(doc.data());
+                });
+                // Sort in memory by date descending to comply with RULE 2
+                loadedSessions.sort((a, b) => new Date(b.date) - new Date(a.date));
+                sessions.value = loadedSessions;
+                loading.value = false;
+              }, (err) => {
+                console.error("Firestore Listener error", err);
+                loading.value = false;
+              });
+            } else {
+              // Simulate state inside Sandbox environment
+              loading.value = false;
+            }
+          } catch (error) {
+            console.error("Critical Auth/Data error", error);
+            loading.value = false;
+          }
+        });
+
+        return {
+          role,
+          currentView,
+          loading,
+          loginPassword,
+          sessionSearchQuery,
+          passwordConfigModalOpen,
+          newPasswordInput,
+          adminPassword,
+          googleSheetUrl,
+          tempGoogleUrl,
+          alertModal,
+          activeSession,
+          defaultMembers,
+          sessions,
+          newSession,
+          gasTemplateCode,
+          filteredSessions,
+          averageAttendance,
+          formatDate,
+          changeView,
+          getRoleStyleClass,
+          getStatusBadgeClass,
+          getStatusIconClass,
+          getAttendanceCount,
+          calculatePercentage,
+          closeAlertModal,
+          handleLogin,
+          logout,
+          setAllStatus,
+          saveAttendanceSession,
+          viewSessionDetails,
+          deleteSessionConfirm,
+          saveGoogleSheetConfig,
+          openPasswordConfigModal,
+          updateAdminPassword,
+          syncToGoogleSheet,
+          exportToCSV,
+          copyCodeToClipboard
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
